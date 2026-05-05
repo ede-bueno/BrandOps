@@ -23,7 +23,13 @@ export type CmvMatchType = "SKU" | "PRODUCT" | "TYPE";
 export type SanitizationDecision = "PENDING" | "KEPT" | "IGNORED";
 export type SanitizationReviewAction = "PENDING" | "KEPT" | "IGNORED";
 
-export type IntegrationProvider = "ink" | "meta" | "ga4";
+export const SUPPORTED_INTEGRATION_PROVIDERS = ["ink", "meta", "ga4"] as const;
+
+export type IntegrationProvider = (typeof SUPPORTED_INTEGRATION_PROVIDERS)[number];
+
+export function isIntegrationProvider(value: string): value is IntegrationProvider {
+  return (SUPPORTED_INTEGRATION_PROVIDERS as readonly string[]).includes(value);
+}
 
 export type IntegrationMode = "manual_csv" | "api" | "disabled";
 

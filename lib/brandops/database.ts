@@ -23,6 +23,7 @@ import type {
   SanitizationDecision,
   UserProfile,
 } from "./types";
+import { isIntegrationProvider } from "./types";
 
 const PAGE_SIZE = 1000;
 
@@ -616,18 +617,20 @@ export async function fetchBrandDataset(
     }));
 
   const integrations: BrandIntegrationConfig[] =
-    (integrationsResult.data ?? []).map((row) => ({
-      id: row.id,
-      provider: row.provider,
-      mode: row.mode,
-      settings:
-        row.settings && typeof row.settings === "object" && !Array.isArray(row.settings)
-          ? row.settings
-          : {},
-      lastSyncAt: row.last_sync_at ?? null,
-      lastSyncStatus: row.last_sync_status ?? "idle",
-      lastSyncError: row.last_sync_error ?? null,
-    })) as BrandIntegrationConfig[];
+    (integrationsResult.data ?? [])
+      .filter((row) => isIntegrationProvider(row.provider))
+      .map((row) => ({
+        id: row.id,
+        provider: row.provider,
+        mode: row.mode,
+        settings:
+          row.settings && typeof row.settings === "object" && !Array.isArray(row.settings)
+            ? row.settings
+            : {},
+        lastSyncAt: row.last_sync_at ?? null,
+        lastSyncStatus: row.last_sync_status ?? "idle",
+        lastSyncError: row.last_sync_error ?? null,
+      }));
 
   const sanitizationReviews: SanitizationReview[] =
     anomalyReviewsResult.map((row) => ({

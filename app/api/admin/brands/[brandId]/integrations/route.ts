@@ -1,9 +1,18 @@
 import { NextResponse } from "next/server";
 import { requireBrandAccess, requireSuperAdmin } from "@/lib/brandops/admin";
-import type { IntegrationMode, IntegrationProvider } from "@/lib/brandops/types";
+import {
+  SUPPORTED_INTEGRATION_PROVIDERS,
+  type IntegrationMode,
+  type IntegrationProvider,
+  isIntegrationProvider,
+} from "@/lib/brandops/types";
 
-const allowedProviders = new Set<IntegrationProvider>(["ink", "meta", "ga4"]);
+const allowedProviders = new Set<IntegrationProvider>(SUPPORTED_INTEGRATION_PROVIDERS);
 const allowedModes = new Set<IntegrationMode>(["manual_csv", "api", "disabled"]);
+
+function isIntegrationMode(value: string): value is IntegrationMode {
+  return allowedModes.has(value as IntegrationMode);
+}
 
 function normalizeSettings(provider: IntegrationProvider, settings: unknown) {
   const source =
@@ -57,6 +66,7 @@ export async function GET(
       .from("brand_integrations")
       .select("id, provider, mode, settings, last_sync_at, last_sync_status, last_sync_error")
       .eq("brand_id", brandId)
+      .in("provider", SUPPORTED_INTEGRATION_PROVIDERS)
       .order("provider");
 
     if (error) {
@@ -93,14 +103,14 @@ export async function PATCH(
     }
 
     const rows = updates.map((entry) => {
-      const provider = String(entry.provider ?? "").trim() as IntegrationProvider;
-      const mode = String(entry.mode ?? "").trim() as IntegrationMode;
+      const provider = String(entry.provider ?? "").trim();
+      const mode = String(entry.mode ?? "").trim();
 
-      if (!allowedProviders.has(provider)) {
+      if (!isIntegrationProvider(provider) || !allowedProviders.has(provider)) {
         throw new Error(`Provedor inválido: ${provider || "desconhecido"}.`);
       }
 
-      if (!allowedModes.has(mode)) {
+      if (!isIntegrationMode(mode)) {
         throw new Error(`Modo inválido para ${provider}.`);
       }
 
@@ -124,6 +134,7 @@ export async function PATCH(
       .from("brand_integrations")
       .select("id, provider, mode, settings, last_sync_at, last_sync_status, last_sync_error")
       .eq("brand_id", brandId)
+      .in("provider", SUPPORTED_INTEGRATION_PROVIDERS)
       .order("provider");
 
     if (refreshError) {
