@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireBrandAccess } from "@/lib/brandops/admin";
+import {
+  getIntegrationBlockingMessage,
+  getIntegrationReadiness,
+  normalizeIntegrationSettings,
+} from "@/lib/brandops/integration-readiness";
 import { syncMetaRowsForBrand, type MetaIntegrationSettings } from "@/lib/integrations/meta";
 
 function formatError(error: unknown) {
@@ -43,15 +48,23 @@ export async function POST(
       throw new Error("A integração da Meta precisa estar em modo API para sincronizar.");
     }
 
+    const settings = normalizeIntegrationSettings("meta", integration.settings);
+    const readiness = getIntegrationReadiness({
+      provider: "meta",
+      mode: integration.mode,
+      settings,
+    });
+
+    if (readiness.level === "blocked") {
+      throw new Error(
+        getIntegrationBlockingMessage(readiness, "A integração da Meta não está pronta."),
+      );
+    }
+
     const result = await syncMetaRowsForBrand(supabase, {
       brandId,
       integrationId: integration.id,
-      settings:
-        integration.settings &&
-        typeof integration.settings === "object" &&
-        !Array.isArray(integration.settings)
-          ? (integration.settings as MetaIntegrationSettings)
-          : {},
+      settings: settings as MetaIntegrationSettings,
     });
 
     return NextResponse.json({

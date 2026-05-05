@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireBrandAccess } from "@/lib/brandops/admin";
 import {
+  getIntegrationBlockingMessage,
+  getIntegrationReadiness,
+  normalizeIntegrationSettings,
+} from "@/lib/brandops/integration-readiness";
+import {
   fetchGa4DailyPerformance,
   fetchGa4ItemDailyPerformance,
 } from "@/lib/integrations/ga4";
@@ -50,13 +55,20 @@ export async function POST(
       throw new Error("A integração do GA4 precisa estar em modo API para sincronizar.");
     }
 
-    const propertyId =
-      integration.settings &&
-      typeof integration.settings === "object" &&
-      !Array.isArray(integration.settings) &&
-      typeof integration.settings.propertyId === "string"
-        ? integration.settings.propertyId.trim()
-        : "";
+    const settings = normalizeIntegrationSettings("ga4", integration.settings);
+    const readiness = getIntegrationReadiness({
+      provider: "ga4",
+      mode: integration.mode,
+      settings,
+    });
+
+    if (readiness.level === "blocked") {
+      throw new Error(
+        getIntegrationBlockingMessage(readiness, "A integração do GA4 não está pronta."),
+      );
+    }
+
+    const propertyId = settings.propertyId?.trim() ?? "";
 
     if (!propertyId) {
       throw new Error("Property ID do GA4 não configurado para esta loja.");
@@ -82,13 +94,7 @@ export async function POST(
       throw firstOrderError;
     }
 
-    const timezone =
-      integration.settings &&
-      typeof integration.settings === "object" &&
-      !Array.isArray(integration.settings) &&
-      typeof integration.settings.timezone === "string"
-        ? integration.settings.timezone
-        : "America/Sao_Paulo";
+    const timezone = settings.timezone ?? "America/Sao_Paulo";
 
     const now = new Date();
     const fallbackStart = new Date(now);
@@ -188,7 +194,7 @@ export async function POST(
         last_sync_status: "success",
         last_sync_error: null,
         settings: {
-          ...(integration.settings ?? {}),
+          ...settings,
           timezone,
         },
       })

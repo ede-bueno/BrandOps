@@ -18,6 +18,7 @@ import type {
   BrandIntegrationConfig,
   IntegrationMode,
   IntegrationProvider,
+  IntegrationReadiness,
 } from "@/lib/brandops/types";
 
 type IntegrationFormState = Record<
@@ -110,6 +111,40 @@ function formatSyncLabel(integration?: BrandIntegrationConfig) {
   }).format(new Date(integration.lastSyncAt));
 }
 
+function getReadinessLabel(readiness?: IntegrationReadiness) {
+  if (!readiness) {
+    return "sem preflight";
+  }
+
+  switch (readiness.level) {
+    case "ready":
+      return "pronto";
+    case "warning":
+      return "atenção";
+    case "blocked":
+      return "bloqueado";
+    case "disabled":
+      return "desligado";
+    default:
+      return "sem preflight";
+  }
+}
+
+function getReadinessTone(readiness?: IntegrationReadiness) {
+  switch (readiness?.level) {
+    case "ready":
+      return "border-secondary/20 bg-secondary-container/30 text-on-secondary-container";
+    case "warning":
+      return "border-primary/20 bg-primary/10 text-on-surface";
+    case "blocked":
+      return "border-error/20 bg-error-container/30 text-on-error-container";
+    case "disabled":
+      return "border-outline bg-surface-container-low text-on-surface-variant";
+    default:
+      return "border-outline bg-surface-container-low text-on-surface-variant";
+  }
+}
+
 function getModeOptions(provider: IntegrationProvider) {
   if (provider === "ink") {
     return [
@@ -152,6 +187,9 @@ function getModeOptions(provider: IntegrationProvider) {
 export default function IntegrationsPage() {
   const { activeBrand, profile, refreshActiveBrand, session } = useBrandOps();
   const [formState, setFormState] = useState<IntegrationFormState>(emptyIntegrationForm);
+  const [serverIntegrations, setServerIntegrations] = useState<BrandIntegrationConfig[] | null>(
+    null,
+  );
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [syncingGa4, setSyncingGa4] = useState(false);
@@ -163,15 +201,59 @@ export default function IntegrationsPage() {
     setNotice(null);
   }, [activeBrand?.id, activeBrand?.integrations]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadServerIntegrations() {
+      if (!activeBrand?.id || !session?.access_token) {
+        setServerIntegrations(null);
+        return;
+      }
+
+      const response = await fetch(`/api/admin/brands/${activeBrand.id}/integrations`, {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+      });
+      const payload = await response.json();
+
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Falha ao carregar o preflight das integrações.");
+      }
+
+      if (!cancelled) {
+        setServerIntegrations(
+          Array.isArray(payload.integrations) ? (payload.integrations as BrandIntegrationConfig[]) : [],
+        );
+      }
+    }
+
+    loadServerIntegrations().catch((error) => {
+      if (!cancelled) {
+        console.error("Failed to load integration preflight:", error);
+        setServerIntegrations(null);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeBrand?.id, session?.access_token]);
+
+  const displayedIntegrations = useMemo(
+    () => serverIntegrations ?? activeBrand?.integrations ?? [],
+    [activeBrand?.integrations, serverIntegrations],
+  );
+
   const integrationsMap = useMemo(
     () =>
       new Map(
-        (activeBrand?.integrations ?? []).map((integration) => [
+        displayedIntegrations.map((integration) => [
           integration.provider,
           integration,
         ]),
       ),
-    [activeBrand?.integrations],
+    [displayedIntegrations],
   );
 
   if (!activeBrand) {
@@ -187,6 +269,7 @@ export default function IntegrationsPage() {
 
   const current = integrationsMap.get(activeProvider);
   const currentState = formState[activeProvider];
+  const currentReadiness = current?.readiness;
   const options = getModeOptions(activeProvider);
   const providerContextCard = {
     ink: {
@@ -256,6 +339,9 @@ export default function IntegrationsPage() {
         throw new Error(payload.error ?? "Falha ao salvar integrações.");
       }
 
+      setServerIntegrations(
+        Array.isArray(payload.integrations) ? (payload.integrations as BrandIntegrationConfig[]) : [],
+      );
       await refreshActiveBrand();
       setNotice({
         kind: "success",
@@ -293,7 +379,27 @@ export default function IntegrationsPage() {
         throw new Error(payload.error ?? "Falha ao sincronizar o GA4.");
       }
 
-      await refreshActiveBrand();
+      await Promise.all([
+        refreshActiveBrand(),
+        fetch(`/api/admin/brands/${activeBrand.id}/integrations`, {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        })
+          .then(async (integrationResponse) => {
+            const integrationPayload = await integrationResponse.json();
+            if (!integrationResponse.ok) {
+              throw new Error(
+                integrationPayload.error ?? "Falha ao atualizar o preflight das integrações.",
+              );
+            }
+            setServerIntegrations(
+              Array.isArray(integrationPayload.integrations)
+                ? (integrationPayload.integrations as BrandIntegrationConfig[])
+                : [],
+            );
+          }),
+      ]);
       setNotice({
         kind: "success",
         text: `GA4 sincronizado com sucesso. ${payload.rows} linha(s) consolidadas de ${payload.startDate} até ${payload.endDate}.`,
@@ -330,7 +436,27 @@ export default function IntegrationsPage() {
         throw new Error(payload.error ?? "Falha ao sincronizar a Meta.");
       }
 
-      await refreshActiveBrand();
+      await Promise.all([
+        refreshActiveBrand(),
+        fetch(`/api/admin/brands/${activeBrand.id}/integrations`, {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        })
+          .then(async (integrationResponse) => {
+            const integrationPayload = await integrationResponse.json();
+            if (!integrationResponse.ok) {
+              throw new Error(
+                integrationPayload.error ?? "Falha ao atualizar o preflight das integrações.",
+              );
+            }
+            setServerIntegrations(
+              Array.isArray(integrationPayload.integrations)
+                ? (integrationPayload.integrations as BrandIntegrationConfig[])
+                : [],
+            );
+          }),
+      ]);
       setNotice({
         kind: "success",
         text: `Meta sincronizada com sucesso. ${payload.rows} linha(s) consolidadas de ${payload.startDate} até ${payload.endDate}.`,
@@ -420,7 +546,7 @@ export default function IntegrationsPage() {
                         : "Operação manual"}
                   </p>
                 </div>
-                <span className="status-chip">{integration?.lastSyncStatus ?? "idle"}</span>
+                <span className="status-chip">{getReadinessLabel(integration?.readiness)}</span>
               </div>
               <p className="mt-4 text-xs text-on-surface-variant">
                 Última sync: {formatSyncLabel(integration)}
@@ -457,6 +583,21 @@ export default function IntegrationsPage() {
 
           <div className="mt-5 space-y-5">
             <div className="rounded-3xl border border-outline bg-surface-container-low p-4 sm:p-5">
+              <div className={`mb-4 rounded-2xl border px-4 py-3 text-sm ${getReadinessTone(currentReadiness)}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-medium capitalize">{getReadinessLabel(currentReadiness)}</p>
+                  <span className="status-chip">{current?.lastSyncStatus ?? "idle"}</span>
+                </div>
+                <p className="mt-1">{currentReadiness?.summary ?? "Preflight ainda não carregado."}</p>
+                {currentReadiness?.issues.length ? (
+                  <ul className="mt-3 space-y-1 text-xs">
+                    {currentReadiness.issues.map((issue) => (
+                      <li key={issue}>• {issue}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+
               <div className="grid gap-4 lg:grid-cols-2">
                 <label className="space-y-2 text-sm lg:col-span-2">
                   <span className="font-medium text-on-surface">Origem principal</span>
@@ -546,7 +687,12 @@ export default function IntegrationsPage() {
                       <button
                         type="button"
                         onClick={handleMetaSync}
-                        disabled={syncingMeta || currentState.mode !== "api" || !currentState.adAccountId}
+                        disabled={
+                          syncingMeta ||
+                          current?.mode !== "api" ||
+                          currentReadiness?.level === "blocked" ||
+                          currentReadiness?.level === "disabled"
+                        }
                         className="brandops-button brandops-button-secondary"
                       >
                         {syncingMeta ? (
@@ -604,7 +750,12 @@ export default function IntegrationsPage() {
                       <button
                         type="button"
                         onClick={handleGa4Sync}
-                        disabled={syncingGa4 || currentState.mode !== "api" || !currentState.propertyId}
+                        disabled={
+                          syncingGa4 ||
+                          current?.mode !== "api" ||
+                          currentReadiness?.level === "blocked" ||
+                          currentReadiness?.level === "disabled"
+                        }
                         className="brandops-button brandops-button-secondary"
                       >
                         {syncingGa4 ? (

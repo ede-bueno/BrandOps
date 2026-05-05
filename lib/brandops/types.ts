@@ -34,6 +34,7 @@ export function isIntegrationProvider(value: string): value is IntegrationProvid
 export type IntegrationMode = "manual_csv" | "api" | "disabled";
 
 export type IntegrationSyncStatus = "idle" | "running" | "success" | "error";
+export type IntegrationReadinessLevel = "ready" | "warning" | "blocked" | "disabled";
 export type MediaDataSource = "manual_csv" | "api";
 
 export interface ImportRunInfo {
@@ -241,6 +242,13 @@ export interface BrandIntegrationConfig {
   lastSyncAt?: string | null;
   lastSyncStatus: IntegrationSyncStatus;
   lastSyncError?: string | null;
+  readiness?: IntegrationReadiness;
+}
+
+export interface IntegrationReadiness {
+  level: IntegrationReadinessLevel;
+  summary: string;
+  issues: string[];
 }
 
 export interface Ga4DailyPerformanceRow {

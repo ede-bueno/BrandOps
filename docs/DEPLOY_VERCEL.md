@@ -18,6 +18,19 @@
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
+## Variáveis obrigatórias para integrações
+
+- `META_ACCESS_TOKEN`
+- `META_API_VERSION` opcional, com fallback para `v19.0`
+- `GA4_SERVICE_ACCOUNT_JSON` ou `GA4_SERVICE_ACCOUNT_FILE`
+
+## Preflight operacional das integrações
+
+- a tela `Integrações` agora executa um preflight server-side antes do sync;
+- `Meta` em modo `api` exige `adAccountId` salvo na marca e `META_ACCESS_TOKEN` no backend;
+- `GA4` em modo `api` exige `propertyId` salvo na marca e credencial de service account no backend;
+- quando faltar configuração ou segredo, a tela exibe status `bloqueado` e desabilita o botão de sincronização.
+
 ## Passo a passo
 
 1. Importar o repositório na Vercel.
@@ -42,6 +55,7 @@ npm run build
 - saneamento persistindo decisão após reload
 - despesas permitindo criar, editar e excluir
 - área `Lojas e Pessoas` enviando convite de marca
+- aba `Integrações` exibindo `pronto` ou `bloqueado` corretamente para `Meta` e `GA4`
 
 ## Observações
 

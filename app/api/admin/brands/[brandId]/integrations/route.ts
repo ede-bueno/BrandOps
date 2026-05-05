@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireBrandAccess, requireSuperAdmin } from "@/lib/brandops/admin";
 import {
+  normalizeIntegrationSettings,
+  serializeBrandIntegration,
+} from "@/lib/brandops/integration-readiness";
+import {
   SUPPORTED_INTEGRATION_PROVIDERS,
   type IntegrationMode,
   type IntegrationProvider,
@@ -14,44 +18,30 @@ function isIntegrationMode(value: string): value is IntegrationMode {
   return allowedModes.has(value as IntegrationMode);
 }
 
-function normalizeSettings(provider: IntegrationProvider, settings: unknown) {
-  const source =
-    settings && typeof settings === "object" && !Array.isArray(settings)
-      ? (settings as Record<string, unknown>)
-      : {};
+function serializeIntegrationRows(
+  rows: Array<{
+    id: string;
+    provider: string;
+    mode: string;
+    settings: unknown;
+    last_sync_at?: string | null;
+    last_sync_status?: "idle" | "running" | "success" | "error" | null;
+    last_sync_error?: string | null;
+  }> | null,
+) {
+  return (rows ?? []).flatMap((row) => {
+    if (!isIntegrationProvider(row.provider) || !isIntegrationMode(row.mode)) {
+      return [];
+    }
 
-  if (provider === "ga4") {
-    return {
-      propertyId:
-        typeof source.propertyId === "string" && source.propertyId.trim()
-          ? source.propertyId.trim()
-          : null,
-      timezone:
-        typeof source.timezone === "string" && source.timezone.trim()
-          ? source.timezone.trim()
-          : "America/Sao_Paulo",
-    };
-  }
-
-  if (provider === "meta") {
-    return {
-      adAccountId:
-        typeof source.adAccountId === "string" && source.adAccountId.trim()
-          ? source.adAccountId.trim()
-          : null,
-      manualFallback:
-        typeof source.manualFallback === "boolean" ? source.manualFallback : true,
-      syncWindowDays:
-        typeof source.syncWindowDays === "number" && Number.isFinite(source.syncWindowDays)
-          ? source.syncWindowDays
-          : 30,
-    };
-  }
-
-  return {
-    manualFallback:
-      typeof source.manualFallback === "boolean" ? source.manualFallback : true,
-  };
+    return [
+      serializeBrandIntegration({
+        ...row,
+        provider: row.provider,
+        mode: row.mode,
+      }),
+    ];
+  });
 }
 
 export async function GET(
@@ -73,7 +63,7 @@ export async function GET(
       throw error;
     }
 
-    return NextResponse.json({ integrations: data ?? [] });
+    return NextResponse.json({ integrations: serializeIntegrationRows(data) });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Falha ao carregar integrações." },
@@ -118,7 +108,7 @@ export async function PATCH(
         brand_id: brandId,
         provider,
         mode,
-        settings: normalizeSettings(provider, entry.settings),
+        settings: normalizeIntegrationSettings(provider, entry.settings),
       };
     });
 
@@ -141,7 +131,7 @@ export async function PATCH(
       throw refreshError;
     }
 
-    return NextResponse.json({ integrations: data ?? [] });
+    return NextResponse.json({ integrations: serializeIntegrationRows(data) });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Falha ao atualizar integrações." },
