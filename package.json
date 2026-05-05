@@ -12,7 +12,6 @@
     "check": "npm run type-check && npm run lint"
   },
   "dependencies": {
-    "@google/genai": "^1.48.0",
     "@supabase/supabase-js": "^2.48.1",
     "@types/papaparse": "^5.5.2",
     "clsx": "^2.1.1",

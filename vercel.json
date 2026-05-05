@@ -1,8 +1,8 @@
 {
   "crons": [
     {
-      "path": "/api/cron/brand-syncs",
-      "schedule": "0 9 * * *"
+      "path": "/api/cron/meta-sync",
+      "schedule": "0 6 * * *"
     }
   ]
 }

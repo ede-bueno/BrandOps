@@ -1,549 +1,259 @@
 "use client";
 
-import type { ElementType } from "react";
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { AlertCircle, DatabaseZap, KeyRound, Link2, ShieldCheck, Sparkles } from "lucide-react";
-import { PageHeader, SurfaceCard } from "@/components/ui-shell";
-import { APP_ROUTES } from "@/lib/brandops/routes";
+import { PageHeader, SectionHeading, SurfaceCard } from "@/components/ui-shell";
 
-type HelpTab = "operation" | "integrations" | "configurations" | "security";
-
-const helpTabs: Array<{ key: HelpTab; label: string }> = [
-  { key: "operation", label: "Operação" },
-  { key: "integrations", label: "Integrações" },
-  { key: "configurations", label: "Configurações" },
-  { key: "security", label: "Segurança" },
-];
-
-const helpHashTargets: Record<
-  string,
-  { tab: HelpTab; sectionId?: string }
-> = {
-  "#dashboard": { tab: "operation", sectionId: "help-dashboard" },
-  "#torre-de-controle": { tab: "operation", sectionId: "help-dashboard" },
-  "#dre": { tab: "operation", sectionId: "help-dre" },
-  "#sanitization": { tab: "operation", sectionId: "help-sanitization" },
-  "#cmv": { tab: "operation", sectionId: "help-cmv" },
-  "#integrations": { tab: "integrations", sectionId: "help-integrations" },
-  "#settings": { tab: "configurations", sectionId: "help-settings" },
-  "#security": { tab: "security", sectionId: "help-security" },
-};
-
-const operationCards = [
+const dashboardTopics = [
   {
-    title: "Torre de Controle",
-    icon: Sparkles,
-    items: [
-      "Faturado vem da exportação da INK.",
-      "Margem de contribuição = RLD menos CMV menos mídia.",
-      "Resultado = margem menos despesas operacionais.",
-    ],
+    title: "Faturado",
+    body: "Soma do campo `Valor do Pedido` da exportação da INK para os pedidos pagos no período.",
   },
   {
-    title: "DRE consolidado",
-    icon: DatabaseZap,
-    items: [
-      "DRE histórico mostra a série completa da marca.",
-      "DRE filtrado respeita o período selecionado.",
-      "Ponto de equilíbrio usa a margem atual para estimar a RLD necessária.",
-    ],
+    title: "Descontos Totais",
+    body: "Soma do campo `Valor do Desconto` da exportação da INK. Inclui cupom, Pix e qualquer outro desconto operacional.",
   },
   {
-    title: "Saneamento",
-    icon: AlertCircle,
-    items: [
-      "Manter, ignorar e pendente ficam gravados no banco.",
-      "O histórico não depende do filtro global.",
-      "A decisão volta a aparecer no fluxo sem precisar recarregar a marca.",
-    ],
+    title: "Desconto via Cupom",
+    body: "Recorte do desconto total considerando apenas pedidos em que `Nome do Cupom` veio preenchido.",
   },
   {
-    title: "CMV e lançamentos",
-    icon: ShieldCheck,
-    items: [
-      "CMV é aplicado por tipo de peça com vigência histórica.",
-      "Lançamentos de DRE entram por competência mensal.",
-      "O backend mantém os cálculos canônicos para a operação.",
-    ],
+    title: "Comissão INK",
+    body: "Valor do campo `Comissao` exportado pela INK. É a sua parte líquida informada pela plataforma nessa camada comercial.",
+  },
+  {
+    title: "CMV Aplicado",
+    body: "Custo de mercadoria vendida calculado por tipo de peça, respeitando a vigência histórica do custo na data da venda.",
+  },
+  {
+    title: "Margem de contribuição",
+    body: "RLD menos CMV e menos mídia. Mostra quanto sobra da operação antes de descontar as despesas fixas/operacionais.",
+  },
+  {
+    title: "Custo variável",
+    body: "Parte do faturamento consumida pelos custos variáveis do período, principalmente CMV e mídia.",
+  },
+  {
+    title: "Ponto de equilíbrio",
+    body: "Quanto de RLD a marca precisa gerar para cobrir as despesas operacionais com a margem atual.",
   },
 ];
 
-const integrationCards = [
+const dreTopics = [
+  {
+    title: "Faturado -> Descontos -> RLD",
+    body: "A linha comercial começa no faturado da INK. Depois descontamos `Valor do Desconto` para chegar à Receita Líquida de Desconto (RLD).",
+  },
+  {
+    title: "CMV histórico",
+    body: "O custo por tipo de peça pode mudar ao longo do tempo. Cada regra tem vigência e o sistema aplica a regra correta conforme a data da venda.",
+  },
+  {
+    title: "Resultado",
+    body: "Margem de contribuição menos despesas operacionais lançadas no centro de custo.",
+  },
+];
+
+const sanitizationTopics = [
+  {
+    title: "Manter cálculo",
+    body: "Confirma que a linha suspeita continua válida para os relatórios. A decisão fica salva no banco e persiste em reimportações.",
+  },
+  {
+    title: "Ignorar cálculo",
+    body: "Remove a linha suspeita dos cálculos da aplicação. O histórico de decisão também fica salvo no banco.",
+  },
+  {
+    title: "Voltar para pendente",
+    body: "Retira a decisão anterior e recoloca a ocorrência na fila operacional para nova avaliação.",
+  },
+];
+
+const integrationTopics = [
   {
     title: "Origem por loja",
-    icon: Link2,
-    items: [
-      "INK segue por CSV manual.",
-      "Meta pode operar em API ou fallback manual.",
-      "GA4 e Gemini só ficam ativos quando a credencial da própria loja foi salva.",
-    ],
+    body: "Cada marca pode definir a origem de cada dado. Hoje o desenho recomendado é: INK manual por CSV, Meta em API com fallback manual e GA4 em API apenas onde existir propriedade configurada.",
   },
   {
     title: "Meta Ads",
-    icon: Sparkles,
-    items: [
-      "Cada marca precisa salvar o próprio token.",
-      "Segredos ficam no backend, nunca no navegador.",
-      "Se a API falhar, o fallback manual continua disponível.",
-    ],
+    body: "A integração da Meta deve guardar no sistema apenas a configuração por loja, como modo de origem e ID da conta. Tokens e segredos ficam no backend, nunca no navegador.",
   },
   {
-    title: "GA4",
-    icon: DatabaseZap,
-    items: [
-      "Cada marca precisa de uma Property ID válida.",
-      "A service account deve ter acesso de leitura na propriedade.",
-      "Sem credencial, o modo correto é desabilitado.",
-    ],
-  },
-  {
-    title: "Catálogo",
-    icon: Link2,
-    items: [
-      "Feed manual e Meta Catalog podem coexistir.",
-      "A camada de catálogo deve preservar a fonte original.",
-      "O objetivo é permitir leitura operacional e base para criativos.",
-    ],
+    title: "GA4 por propriedade",
+    body: "A OMD usa a propriedade `506034252`. Se uma loja não tiver GA4 configurado, deixe o modo como `Desabilitado` até a propriedade existir e a credencial estar pronta.",
   },
 ];
 
-const securityCards = [
-  {
-    title: "Preparo da plataforma",
-    icon: KeyRound,
-    items: [
-      "Algumas integrações dependem de preparo técnico prévio da plataforma.",
-      "Se a loja salvou tudo corretamente e ainda assim não consegue operar, pode existir uma pendência estrutural do ambiente.",
-      "Nesse caso, o caminho certo é acionar o gestor da plataforma, não insistir na mesma credencial.",
-    ],
-  },
-  {
-    title: "Boas práticas",
-    icon: ShieldCheck,
-    items: [
-      "Backend manda; frontend só renderiza e opera.",
-      "Cada loja deve usar a própria credencial para Meta, GA4 e Gemini.",
-      "Cálculo canônico não deve nascer no navegador.",
-    ],
-  },
-  {
-    title: "Diagnóstico rápido",
-    icon: AlertCircle,
-    items: [
-      "Se o erro aparecer logo ao salvar a credencial, revise primeiro se o problema é da loja ou do ambiente da plataforma.",
-      "Erro (#100) da Meta indica token ou app sem permissão para a API do catálogo.",
-      "Se a integração não existe, deixe o modo desabilitado.",
-    ],
-  },
+const serviceAccountSteps = [
+  "Acesse o Google Cloud Console com a conta que administra o GA4 da loja.",
+  "Crie ou selecione um projeto no Google Cloud. Um nome simples como `brandops-ga4` já resolve.",
+  "No menu lateral, entre em `APIs e serviços` > `Biblioteca` e habilite `Google Analytics Data API`.",
+  "Ainda em `APIs e serviços`, vá em `Credenciais` > `Criar credenciais` > `Conta de serviço`.",
+  "Dê um nome como `brandops-ga4-reader` e conclua a criação sem precisar dar papel amplo no projeto.",
+  "Abra a conta de serviço criada, entre em `Chaves` e gere uma nova chave JSON. Guarde esse arquivo em local seguro.",
+  "Copie o email da conta de serviço, algo como `brandops-ga4-reader@seu-projeto.iam.gserviceaccount.com`.",
+  "No Google Analytics, abra a propriedade da loja, entre em `Administrador` > `Controle de acesso da propriedade` e adicione esse email com papel de `Leitor`.",
+  "No BrandOps, abra `Integrações`, selecione a loja `Oh My Dog`, deixe `GA4` em `API` e confirme o `Property ID 506034252`.",
+  "Na etapa de backend, o JSON da service account deve ser guardado em variável segura do servidor, por exemplo `GA4_SERVICE_ACCOUNT_JSON`, para a sincronização automática.",
 ];
 
-const configurationCards = [
-  {
-    title: "Configurações",
-    icon: ShieldCheck,
-    items: [
-      "Modelo, temperatura, skill, janela e playbook da marca ficam aqui.",
-      "Aprendizado do Atlas e contexto do negócio devem sair da Torre e ser mantidos nesta central.",
-      "Use esta área para comportamento do agente, não para conexão técnica.",
-    ],
-  },
-  {
-    title: "Integrações",
-    icon: Link2,
-    items: [
-      "Meta, GA4 e Gemini devem receber credencial própria de cada loja.",
-      "Salve primeiro o modo e os IDs operacionais; salve a credencial depois.",
-      "A aba de integrações cuida de conexão, sync e saúde do conector.",
-    ],
-  },
-  {
-    title: "Governança SaaS",
-    icon: DatabaseZap,
-    items: [
-      "Plano da marca e liberações como Atlas IA, learning e catálogo de modelos pertencem à governança.",
-      "Esse controle deve ficar com o superadmin e não com a operação do dia a dia.",
-      "A marca pode enxergar recursos bloqueados, mas a liberação nasce em Admin > Lojas.",
-    ],
-  },
-  {
-    title: "Ambiente",
-    icon: KeyRound,
-    items: [
-      "Variáveis de ambiente e migrations são responsabilidade da plataforma.",
-      "A proteção dos segredos por marca é tratada na camada técnica da plataforma.",
-      "Erro de infraestrutura não deve ser tratado como erro do provedor da loja.",
-    ],
-  },
+const metaIntegrationSteps = [
+  "No Gerenciador de Negócios da Meta, confirme qual conta de anúncios pertence à loja e copie o identificador no formato `act_1234567890`.",
+  "Garanta um token com permissão `ads_read`. Esse token deve ficar apenas no backend, por exemplo em `META_ACCESS_TOKEN` na Vercel.",
+  "No BrandOps, abra `Integrações`, selecione a loja e deixe `Meta Ads` em `API`.",
+  "Preencha o `ID da conta de anúncios` e a janela padrão de sincronização em dias.",
+  "Se a operação ainda depender do CSV como contingência, mantenha a opção de fallback manual marcada.",
+  "Salve a configuração e use o botão `Sincronizar Meta agora` para trazer os insights do período configurado.",
+  "Quando a API estiver ativa, o BrandOps prioriza as linhas sincronizadas por API. Se ainda não houver linhas da API, a aplicação pode cair no fallback manual da Meta.",
 ];
-
-const tutorialSteps = [
-  "Selecione a marca correta antes de editar qualquer integração.",
-  "Salve primeiro o modo da integração e os IDs operacionais.",
-  "Depois salve a credencial própria da loja.",
-  "Só execute sincronização depois de configuração e credencial estarem salvas.",
-];
-
-const providerTutorials = [
-  {
-    title: "Meta Ads",
-    eyebrow: "Passo a passo",
-    items: [
-      "Defina o modo API se a loja vai sincronizar mídia e catálogo.",
-      "Preencha ID da conta de anúncios e, se houver, ID do catálogo.",
-      "Salve a configuração e depois salve o token próprio da loja.",
-      "Se aparecer (#100), revise permissões do app, Business Manager e catálogo.",
-    ],
-  },
-  {
-    title: "GA4",
-    eyebrow: "Passo a passo",
-    items: [
-      "Defina o modo API e preencha a Property ID.",
-      "Ajuste a timezone da propriedade quando necessário.",
-      "Salve a configuração e depois salve o JSON completo da service account.",
-      "A service account precisa ter acesso de leitura à propriedade GA4.",
-    ],
-  },
-  {
-    title: "Gemini",
-    eyebrow: "Passo a passo",
-    items: [
-      "Ative o modo API e escolha o modelo padrão da loja.",
-      "Salve a configuração e depois salve a chave Gemini da própria marca.",
-      "Sem chave própria salva, o Atlas Analyst deve permanecer desabilitado.",
-      "A chave da loja fica criptografada no backend e não retorna em texto aberto.",
-    ],
-  },
-];
-
-function cardDescription(title: string) {
-  if (title === "Torre de Controle") return "Leitura rápida para receita, margem e pressão de custo.";
-  if (title === "DRE consolidado") return "Separação clara entre série histórica e recorte filtrado.";
-  if (title === "Saneamento") return "Trilha auditável para manter, ignorar ou devolver decisões.";
-  if (title === "CMV e lançamentos") return "Base gerencial para custo histórico e competência mensal.";
-  if (title === "Origem por loja") return "Cada fonte opera no modo certo por marca.";
-  if (title === "Meta Ads") return "Sincronização segura por loja, com fallback manual preservado.";
-  if (title === "GA4") return "Ativo só quando propriedade e credencial estiverem corretas.";
-  if (title === "Catálogo") return "Feed manual e Meta Catalog podem coexistir.";
-  if (title === "Preparo da plataforma") return "Quando a loja configurou tudo certo e ainda falha, o problema pode estar na camada técnica da plataforma.";
-  if (title === "Boas práticas") return "Backend manda; frontend só opera e apresenta.";
-  if (title === "Diagnóstico rápido") return "Separar erro de infraestrutura de erro real do provedor reduz retrabalho.";
-  if (title === "Configurações") return "Central estratégica para comportamento do Atlas e contexto da marca.";
-  if (title === "Integrações") return "Conexão técnica, credenciais por loja e sincronizações.";
-  if (title === "Governança SaaS") return "Planos, limites e liberações por marca.";
-  if (title === "Ambiente") return "Infraestrutura, envs e migrações que sustentam a plataforma.";
-  return "Leitura curta para agir sem abrir código nem documentação técnica.";
-}
-
-function HelpCallout({
-  id,
-  title,
-  icon: Icon,
-  items,
-}: {
-  id?: string;
-  title: string;
-  icon: ElementType;
-  items: string[];
-}) {
-  return (
-    <div id={id} className="atlas-callout-card rounded-2xl border p-5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-        {title}
-      </p>
-      <h3 className="mt-3 text-[16px] font-semibold text-on-surface">{cardDescription(title)}</h3>
-      <div className="mt-4 flex items-start gap-3">
-        <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-2xl bg-secondary-container/70 text-secondary">
-          <Icon size={16} />
-        </span>
-        <ul className="atlas-component-stack-tight text-[13px] leading-6 text-on-surface-variant">
-          {items.map((item) => (
-            <li key={item} className="flex gap-2">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-secondary/80" />
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
-  );
-}
 
 export default function HelpPage() {
-  const [activeTab, setActiveTab] = useState<HelpTab>("operation");
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const syncFromHash = () => {
-      const target = helpHashTargets[window.location.hash.toLowerCase()];
-      if (!target) {
-        return;
-      }
-
-      setActiveTab(target.tab);
-      if (target.sectionId) {
-        const sectionId = target.sectionId;
-        window.setTimeout(() => {
-          document.getElementById(sectionId)?.scrollIntoView({
-            behavior: "smooth",
-            block: "start",
-          });
-        }, 40);
-      }
-    };
-
-    syncFromHash();
-    window.addEventListener("hashchange", syncFromHash);
-    return () => window.removeEventListener("hashchange", syncFromHash);
-  }, []);
-
   return (
-    <div className="atlas-page-stack-compact">
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Central de ajuda"
-        title="Ajuda operacional"
-        description="Abra rápido o guia certo sem precisar vasculhar o sistema."
+        title="Como o BrandOps calcula os números"
+        description="Resumo direto da lógica por trás dos cards, tabelas e relatórios. Use esta página como referência interna para operar o sistema e explicar os indicadores aos donos das marcas."
       />
 
-      <SurfaceCard>
-        <div className="grid gap-3 md:grid-cols-3">
-          <Link href={APP_ROUTES.integrationsTutorials} className="atlas-callout-card rounded-2xl border p-4 transition hover:border-primary/30">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">Abrir agora</p>
-            <div className="mt-3 text-[16px] font-semibold text-on-surface">Tutoriais de integração</div>
-            <p className="mt-2 text-[12px] leading-5 text-on-surface-variant">Passo a passo por provedor, com links para os painéis corretos.</p>
-          </Link>
-          <Link href={APP_ROUTES.settings} className="atlas-callout-card rounded-2xl border p-4 transition hover:border-primary/30">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">Abrir agora</p>
-            <div className="mt-3 text-[16px] font-semibold text-on-surface">Central estratégica</div>
-            <p className="mt-2 text-[12px] leading-5 text-on-surface-variant">Comportamento do Atlas, learning e governança da marca.</p>
-          </Link>
-          <Link href={APP_ROUTES.integrations} className="atlas-callout-card rounded-2xl border p-4 transition hover:border-primary/30">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">Abrir agora</p>
-            <div className="mt-3 text-[16px] font-semibold text-on-surface">Área de integrações</div>
-            <p className="mt-2 text-[12px] leading-5 text-on-surface-variant">Conexões, saúde do conector e sincronizações da loja.</p>
-          </Link>
-        </div>
-      </SurfaceCard>
-
-      <SurfaceCard className="overflow-hidden p-0">
-        <div className="border-b border-outline px-4 py-3">
-          <div className="brandops-subtabs">
-            {helpTabs.map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className="brandops-subtab"
-                data-active={activeTab === tab.key}
-              >
-                {tab.label}
-              </button>
+      <section id="dashboard" className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+        <SurfaceCard>
+          <SectionHeading
+            title="Dashboard"
+            description="Leitura consolidada da operação com base comercial da INK e análise gerencial do BrandOps."
+          />
+          <div className="mt-5 grid gap-3">
+            {dashboardTopics.map((topic) => (
+              <article key={topic.title} className="panel-muted p-4">
+                <h3 className="font-semibold text-on-surface">{topic.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-on-surface-variant">{topic.body}</p>
+              </article>
             ))}
           </div>
-        </div>
+        </SurfaceCard>
 
-        <div className="px-4 py-4">
-          {activeTab === "operation" && (
-            <section className="grid gap-4 xl:grid-cols-2">
-              {operationCards.map((card) => (
-                <HelpCallout
-                  key={card.title}
-                  id={
-                    card.title === "Torre de Controle"
-                      ? "help-dashboard"
-                      : card.title === "DRE consolidado"
-                        ? "help-dre"
-                        : card.title === "Saneamento"
-                          ? "help-sanitization"
-                          : card.title === "CMV e lançamentos"
-                            ? "help-cmv"
-                            : undefined
-                  }
-                  title={card.title}
-                  icon={card.icon}
-                  items={card.items}
-                />
-              ))}
-            </section>
-          )}
+        <SurfaceCard id="dre">
+          <SectionHeading
+            title="DRE"
+            description="Como a visão financeira é construída mês a mês."
+          />
+          <div className="mt-5 grid gap-3">
+            {dreTopics.map((topic) => (
+              <article key={topic.title} className="panel-muted p-4">
+                <h3 className="font-semibold text-on-surface">{topic.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-on-surface-variant">{topic.body}</p>
+              </article>
+            ))}
+          </div>
+        </SurfaceCard>
+      </section>
 
-          {activeTab === "integrations" && (
-<div className="atlas-component-stack">
-              <section className="grid gap-4 xl:grid-cols-2">
-                {integrationCards.map((card) => (
-                  <HelpCallout
-                    key={card.title}
-                    id={card.title === "Origem por loja" ? "help-integrations" : undefined}
-                    title={card.title}
-                    icon={card.icon}
-                    items={card.items}
-                  />
-                ))}
-              </section>
+      <section className="grid gap-6 md:grid-cols-2">
+        <SurfaceCard id="sanitization">
+          <SectionHeading
+            title="Saneamento"
+            description="O sistema aponta divergências; o operador decide como tratá-las."
+          />
+          <div className="mt-5 grid gap-3">
+            {sanitizationTopics.map((topic) => (
+              <article key={topic.title} className="panel-muted p-4">
+                <h3 className="font-semibold text-on-surface">{topic.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-on-surface-variant">{topic.body}</p>
+              </article>
+            ))}
+          </div>
+        </SurfaceCard>
 
-              <section className="rounded-3xl border border-outline bg-surface-container-low px-4 py-4 sm:px-5">
-<div className="atlas-component-stack-tight">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-                    Tutorial rápido
-                  </p>
-                  <h2 className="text-lg font-semibold text-on-surface">
-                    Ordem recomendada para configurar uma loja
-                  </h2>
-                </div>
+        <SurfaceCard id="cmv">
+          <SectionHeading
+            title="CMV"
+            description="Lógica operacional do custo por tipo de peça."
+          />
+          <div className="mt-5 space-y-3 text-sm leading-6 text-on-surface-variant">
+            <p>
+              O CMV é cadastrado por tipo de peça e não por estampa individual. O sistema concilia
+              os itens vendidos e aplica o custo unitário vigente na data da venda.
+            </p>
+            <p>
+              Quando o custo muda, uma nova vigência é criada. O histórico anterior é preservado para
+              não quebrar meses já fechados.
+            </p>
+            <p>
+              O frete pago pelo cliente não entra no CMV. O objetivo é medir o custo real com a INK
+              para produzir e entregar a peça.
+            </p>
+          </div>
+        </SurfaceCard>
+      </section>
 
-                <ol className="mt-4 grid gap-3 md:grid-cols-2">
-                  {tutorialSteps.map((step, index) => (
-                    <li
-                      key={step}
-                      className="rounded-2xl border border-outline bg-surface px-4 py-3 text-sm leading-6 text-on-surface"
-                    >
-                      <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary">
-                        {index + 1}
-                      </span>
-                      {step}
-                    </li>
-                  ))}
-                </ol>
-              </section>
+      <section id="integrations" className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+        <SurfaceCard>
+          <SectionHeading
+            title="Integrações"
+            description="Como o sistema decide a origem dos dados por marca."
+          />
+          <div className="mt-5 grid gap-3">
+            {integrationTopics.map((topic) => (
+              <article key={topic.title} className="panel-muted p-4">
+                <h3 className="font-semibold text-on-surface">{topic.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-on-surface-variant">{topic.body}</p>
+              </article>
+            ))}
+          </div>
+        </SurfaceCard>
 
-              <details className="atlas-disclosure">
-                <summary>
-                  <span>Abrir passos por provedor</span>
-                  <span>{providerTutorials.length}</span>
-                </summary>
-                <section className="mt-4 grid gap-4 xl:grid-cols-3">
-                  {providerTutorials.map((provider) => (
-                    <article key={provider.title} className="atlas-callout-card rounded-2xl border p-4">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-on-surface-variant">
-                        {provider.eyebrow}
-                      </p>
-                      <h3 className="mt-3 text-[16px] font-semibold text-on-surface">{provider.title}</h3>
-                      <ul className="mt-3 atlas-component-stack-tight text-[13px] leading-6 text-on-surface-variant">
-                        {provider.items.map((item) => (
-                          <li key={item} className="flex gap-2">
-                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-secondary/80" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </article>
-                  ))}
-                </section>
-              </details>
+        <SurfaceCard id="ga4-service-account">
+          <SectionHeading
+            title="Service account do GA4"
+            description="Passo a passo para conectar a propriedade da loja ao BrandOps."
+          />
+          <ol className="mt-5 space-y-3">
+            {serviceAccountSteps.map((step, index) => (
+              <li key={step} className="panel-muted flex gap-4 p-4">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary-container text-sm font-semibold text-secondary">
+                  {index + 1}
+                </span>
+                <p className="text-sm leading-6 text-on-surface-variant">{step}</p>
+              </li>
+            ))}
+          </ol>
+        </SurfaceCard>
+      </section>
 
-              <section className="rounded-3xl border border-outline bg-surface-container-low px-4 py-4 sm:px-5">
-<div className="atlas-component-stack-tight">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-                    Tutoriais detalhados
-                  </p>
-                  <h2 className="text-lg font-semibold text-on-surface">
-                    Abra o passo a passo por provedor
-                  </h2>
-                  <p className="text-sm leading-6 text-on-surface-variant">
-                    Quando a operação pedir mais detalhe, use os tutoriais completos da área de
-                    integrações.
-                  </p>
-                </div>
+      <section className="grid gap-6 md:grid-cols-2">
+        <SurfaceCard id="meta-api">
+          <SectionHeading
+            title="Meta Ads API"
+            description="Configuração mínima para operar a mídia por API sem perder o fallback manual."
+          />
+          <ol className="mt-5 space-y-3">
+            {metaIntegrationSteps.map((step, index) => (
+              <li key={step} className="panel-muted flex gap-4 p-4">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary-container text-sm font-semibold text-secondary">
+                  {index + 1}
+                </span>
+                <p className="text-sm leading-6 text-on-surface-variant">{step}</p>
+              </li>
+            ))}
+          </ol>
+        </SurfaceCard>
 
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Link href={APP_ROUTES.integrationsTutorialMeta} prefetch={false} className="brandops-button brandops-button-ghost">
-                    Tutorial Meta
-                  </Link>
-                  <Link href={APP_ROUTES.integrationsTutorialGa4} prefetch={false} className="brandops-button brandops-button-ghost">
-                    Tutorial GA4
-                  </Link>
-                  <Link href={APP_ROUTES.integrationsTutorialGemini} prefetch={false} className="brandops-button brandops-button-ghost">
-                    Tutorial Gemini
-                  </Link>
-                </div>
-              </section>
-            </div>
-          )}
-
-          {activeTab === "security" && (
-              <section className="grid gap-4 xl:grid-cols-2">
-                {securityCards.map((card) => (
-                  <HelpCallout
-                    key={card.title}
-                    id={card.title === "Preparo da plataforma" ? "help-security" : undefined}
-                    title={card.title}
-                    icon={card.icon}
-                    items={card.items}
-                />
-              ))}
-            </section>
-          )}
-
-          {activeTab === "configurations" && (
-<div className="atlas-component-stack">
-              <section className="grid gap-4 xl:grid-cols-2">
-                {configurationCards.map((card) => (
-                  <HelpCallout
-                    key={card.title}
-                    id={card.title === "Configurações" ? "help-settings" : undefined}
-                    title={card.title}
-                    icon={card.icon}
-                    items={card.items}
-                  />
-                ))}
-              </section>
-
-              <section className="rounded-3xl border border-outline bg-surface-container-low px-4 py-4 sm:px-5">
-<div className="atlas-component-stack-tight">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-                    Arquitetura recomendada
-                  </p>
-                  <h2 className="text-lg font-semibold text-on-surface">
-                    Onde cada decisão deve morar
-                  </h2>
-                  <p className="text-sm leading-6 text-on-surface-variant">
-                    Manter conexão, comportamento, governança e resultado em lugares separados
-                    reduz ruído e deixa o Atlas mais pronto para escalar como SaaS.
-                  </p>
-                </div>
-
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
-                  <div className="rounded-2xl border border-outline bg-surface px-4 py-3 text-sm leading-6 text-on-surface">
-                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                      Integrações
-                    </span>
-                    <p className="mt-1 text-on-surface-variant">
-                      Conectar fontes, salvar credenciais por loja e executar sincronizações.
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-outline bg-surface px-4 py-3 text-sm leading-6 text-on-surface">
-                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                      Configurações
-                    </span>
-                    <p className="mt-1 text-on-surface-variant">
-                      Definir modelo, temperatura, skill, aprendizado e contexto do Atlas.
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-outline bg-surface px-4 py-3 text-sm leading-6 text-on-surface">
-                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                      Admin &gt; Lojas
-                    </span>
-                    <p className="mt-1 text-on-surface-variant">
-                      Controlar plano, recursos liberados, governança e expansão SaaS.
-                    </p>
-                  </div>
-                  <div className="rounded-2xl border border-outline bg-surface px-4 py-3 text-sm leading-6 text-on-surface">
-                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-                      Torre
-                    </span>
-                    <p className="mt-1 text-on-surface-variant">
-                      Consumir o que já foi configurado para mostrar pressão, prioridade e decisão.
-                    </p>
-                  </div>
-                </div>
-              </section>
-            </div>
-          )}
-        </div>
-      </SurfaceCard>
+        <SurfaceCard>
+          <SectionHeading
+            title="Variáveis seguras"
+            description="Segredos de integração nunca devem ser cadastrados no navegador."
+          />
+          <div className="mt-5 grid gap-3">
+            {[
+              "GA4_SERVICE_ACCOUNT_JSON: JSON completo da service account usada pelo GA4.",
+              "META_ACCESS_TOKEN: token de leitura com `ads_read` para a Meta Ads API.",
+              "META_API_VERSION: versão da Graph API usada pelo backend, por exemplo `v19.0`.",
+            ].map((topic) => (
+              <article key={topic} className="panel-muted p-4">
+                <p className="text-sm leading-6 text-on-surface-variant">{topic}</p>
+              </article>
+            ))}
+          </div>
+        </SurfaceCard>
+      </section>
     </div>
   );
 }

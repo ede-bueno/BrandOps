@@ -2,6 +2,12 @@
 
 Plataforma interna para gestão multi-marca de operações print on demand.
 
+## Baseline restaurado
+
+- checkout restaurado em `2026-05-05` para o commit `315c833d9e12cac37d29edaf2860f07178bdc53f`
+- esse baseline corresponde ao deploy de produção do dia `2026-04-01` mostrado na Vercel
+- tudo que veio depois na linha `Atlas` / `Torre` / `Alertas` ficou fora deste estado restaurado
+
 ## O que o sistema cobre hoje
 
 - autenticação real com Supabase

@@ -13,24 +13,6 @@ const targetPublic = join(sourceStandalone, "public");
 const serverEntrypoint = join(sourceStandalone, "server.js");
 const envFilePath = join(projectRoot, ".env.local");
 
-function readCliOption(name) {
-  const prefix = `--${name}=`;
-  const inline = process.argv.find((arg) => arg.startsWith(prefix));
-  if (inline) {
-    return inline.slice(prefix.length).trim();
-  }
-
-  const index = process.argv.indexOf(`--${name}`);
-  if (index >= 0) {
-    const value = process.argv[index + 1];
-    if (value && !value.startsWith("--")) {
-      return value.trim();
-    }
-  }
-
-  return "";
-}
-
 function loadLocalEnvFile() {
   if (!existsSync(envFilePath)) {
     return;
@@ -77,79 +59,15 @@ function syncDirectory(source, target) {
   cpSync(source, target, { recursive: true, force: true });
 }
 
-function resolveStartMode() {
-  if (existsSync(serverEntrypoint) && existsSync(sourceStatic)) {
-    return "standalone";
-  }
-
-  return "next-dev";
-}
-
-function buildSpawnConfig(mode) {
-  const port = (process.env.PORT || "").trim();
-  const hostname = (process.env.HOSTNAME || "").trim();
-  const nextCliArgs = [
-    ...(port ? ["-p", port] : []),
-    ...(hostname ? ["-H", hostname] : []),
-  ];
-
-  if (mode === "standalone") {
-    syncDirectory(sourceStatic, targetStatic);
-    syncDirectory(sourcePublic, targetPublic);
-
-    return {
-      command: process.execPath,
-      args: [serverEntrypoint],
-      cwd: sourceStandalone,
-    };
-  }
-
-  return {
-    command: process.execPath,
-    args: [require.resolve("next/dist/bin/next"), "dev", ...nextCliArgs],
-    cwd: projectRoot,
-  };
-}
-
+syncDirectory(sourceStatic, targetStatic);
+syncDirectory(sourcePublic, targetPublic);
 loadLocalEnvFile();
 
-const requestedPort = readCliOption("port");
-const requestedHostname = readCliOption("hostname") || readCliOption("host");
-const shouldDetach = process.env.BRANDOPS_DETACHED === "1";
-
-if (requestedPort) {
-  process.env.PORT = requestedPort;
-}
-
-if (requestedHostname) {
-  process.env.HOSTNAME = requestedHostname;
-}
-
-const mode = resolveStartMode();
-const spawnConfig = buildSpawnConfig(mode);
-
-if (mode !== "standalone") {
-  process.stdout.write(
-    "[brandops] saída standalone indisponível. Iniciando em modo next dev.\n",
-  );
-}
-
-const child = spawn(spawnConfig.command, spawnConfig.args, {
-  cwd: spawnConfig.cwd,
-  stdio: shouldDetach ? "ignore" : "inherit",
+const child = spawn(process.execPath, [serverEntrypoint], {
+  cwd: sourceStandalone,
+  stdio: "inherit",
   env: process.env,
-  detached: shouldDetach,
 });
-
-child.on("error", (error) => {
-  process.stderr.write(`[brandops] falha ao iniciar o servidor: ${error.message}\n`);
-  process.exit(1);
-});
-
-if (shouldDetach) {
-  child.unref();
-  process.exit(0);
-}
 
 child.on("exit", (code, signal) => {
   if (signal) {

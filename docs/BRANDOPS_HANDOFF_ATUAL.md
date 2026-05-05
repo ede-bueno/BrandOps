@@ -1,5 +1,12 @@
 # BrandOps - Handoff Atual e Roadmap
 
+## Snapshot operacional atual
+
+- em `2026-05-05`, este checkout foi restaurado para o commit `315c833d9e12cac37d29edaf2860f07178bdc53f`
+- este e o baseline do deploy de producao de `2026-04-01` (`feat: consolida saneamento, lancamentos e performance operacional`)
+- toda a linha posterior de `Atlas`, `Torre` e `Alertas` foi descartada deste workspace e nao deve ser usada como referencia para continuidade
+- use este arquivo, o `README.md` e o guia de deploy como fonte de verdade desta restauracao
+
 ## Objetivo do sistema
 
 `BrandOps` e um sistema interno multi-marca para operacao e analise financeira de lojas `print on demand`.

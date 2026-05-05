@@ -2,6 +2,13 @@
 
 Este documento detalha as implementações recentes, o estado atual do sistema BrandOps e os próximos passos críticos para a continuidade do projeto via Codex.
 
+## Atualizacao de baseline
+
+- em `2026-05-05`, o checkout local foi restaurado para o commit `315c833d9e12cac37d29edaf2860f07178bdc53f`
+- o baseline ativo voltou ao deploy de producao de `2026-04-01`
+- referencias posteriores ligadas a `Atlas`, `Torre` e `Alertas` nao fazem parte deste estado restaurado
+- este guia deve ser lido como contexto historico da base operacional consolidada ate esse ponto
+
 ---
 
 ## 1. Implementações Recentes (Antigravity + Codex)

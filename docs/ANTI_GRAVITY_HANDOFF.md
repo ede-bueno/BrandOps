@@ -1,5 +1,11 @@
 # BrandOps - Handoff para Anti-Gravity
 
+## Nota de restauracao
+
+- em `2026-05-05`, este checkout foi restaurado para o commit `315c833d9e12cac37d29edaf2860f07178bdc53f`
+- este ponto corresponde ao baseline do deploy de producao de `2026-04-01`
+- qualquer referencia posterior a `Atlas`, `Torre` ou `Alertas` ficou fora deste estado restaurado
+
 ## Objetivo do produto
 
 `BrandOps` e uma ferramenta interna para operacao multi-marca de print on demand.
@@ -293,11 +299,11 @@ Checagem local:
 ## Observacoes tecnicas importantes
 
 1. O projeto esta com worktree suja
-- ha muitas alteracoes locais ainda nao commitadas
-- o Anti-Gravity deve revisar antes de reorganizar ou dividir commits
+- esta observacao era valida na transicao original, mas nao descreve mais o checkout atual restaurado
+- use o commit `315c833d9e12cac37d29edaf2860f07178bdc53f` como baseline estavel antes de abrir novas frentes
 
 2. Nao confiar no README atual como fonte unica
-- ele esta desatualizado em relacao ao estado real do sistema
+- o `README.md` agora registra o baseline restaurado, mas os detalhes operacionais continuam distribuidos entre este handoff, `docs/BRANDOPS_HANDOFF_ATUAL.md` e `README_DRE_CMV_METRICAS_OMD.md`
 
 3. O projeto ja saiu da fase mock
 - varias telas ja leem dados reais do Supabase

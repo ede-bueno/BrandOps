@@ -1,5 +1,11 @@
 # Deploy na Vercel
 
+## Baseline de referencia
+
+- deploy de referencia: commit `315c833d9e12cac37d29edaf2860f07178bdc53f`
+- data do baseline restaurado: `2026-04-01`
+- a restauracao local executada em `2026-05-05` voltou exatamente para esta linha antes das iniciativas `Atlas` / `Torre` / `Alertas`
+
 ## Pré-requisitos
 
 - projeto Supabase com migrations aplicadas
