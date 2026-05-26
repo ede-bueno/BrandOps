@@ -911,6 +911,7 @@ export function buildAnnualDreReport(
         metrics.contributionMargin = row.contribution_margin || 0;
         metrics.contributionAfterMedia = row.contribution_margin || 0;
         metrics.fixedExpensesTotal = row.fixed_expenses || 0;
+        metrics.operatingExpensesTotal = row.fixed_expenses || 0;
         metrics.netResult = row.resultado || 0;
         metrics.orderCount = row.order_count || 0;
         metrics.paidOrderCount = row.order_count || 0;
