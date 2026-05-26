@@ -62,3 +62,4 @@ npm run build
 - o sistema usa `SUPABASE_SERVICE_ROLE_KEY` apenas em rotas server-side administrativas;
 - não exponha a service role no cliente;
 - a política de leitura de memberships foi endurecida para reduzir exposição entre membros.
+- a deduplicação da `Meta` considera `data + campanha + conjunto + anúncio + platform + placement + device`, tanto no CSV quanto na API.

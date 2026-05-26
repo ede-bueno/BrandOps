@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MetaRowPayload } from "@/lib/brandops/canonical-ingest";
+import {
+  buildMetaPerformanceConflictKey,
+  upsertMetaPerformanceRows,
+} from "@/lib/brandops/media-performance";
 
 const PURCHASE_ACTION_PRIORITY = [
   "offsite_conversion.fb_pixel_purchase",
@@ -249,139 +253,19 @@ export async function fetchMetaDailyInsights({
 
   const deduped = new Map<string, MetaRowPayload>();
   rows.forEach((row) => {
-    const key = [
-      row.report_start,
-      row.campaign_name ?? "",
-      row.adset_name ?? "",
-      row.ad_name ?? "",
-    ].join("::");
+    const key = buildMetaPerformanceConflictKey({
+      date: row.report_start,
+      campaignName: row.campaign_name,
+      adsetName: row.adset_name,
+      adName: row.ad_name,
+      platform: row.platform,
+      placement: row.placement,
+      devicePlatform: row.device_platform,
+    });
     deduped.set(key, row);
   });
 
   return [...deduped.values()];
-}
-
-function chunkRows<T>(rows: T[], size = 200) {
-  const chunks: T[][] = [];
-  for (let index = 0; index < rows.length; index += size) {
-    chunks.push(rows.slice(index, index + size));
-  }
-  return chunks;
-}
-
-function buildMetaRowHash(brandId: string, row: MetaRowPayload) {
-  return [
-    brandId,
-    row.report_start ?? "",
-    row.campaign_name ?? "",
-    row.adset_name ?? "",
-    row.ad_name ?? "",
-  ].join("|");
-}
-
-async function upsertMetaPerformanceRows(
-  supabase: SupabaseClient,
-  brandId: string,
-  rows: MetaRowPayload[],
-) {
-  if (!rows.length) {
-    return {
-      inserted: 0,
-      updated: 0,
-    };
-  }
-
-  const rowsWithHash = rows.map((row) => ({
-    ...row,
-    row_hash: buildMetaRowHash(brandId, row),
-  }));
-
-  const existingRows = [];
-  for (const chunk of chunkRows(rowsWithHash.map((row) => row.row_hash), 200)) {
-    const { data, error } = await supabase
-      .from("media_performance")
-      .select(
-        "row_hash, is_ignored, ignore_reason, ignored_by, ignored_at, sanitization_status, sanitization_note, sanitized_at, sanitized_by",
-      )
-      .eq("brand_id", brandId)
-      .in("row_hash", chunk);
-
-    if (error) {
-      throw error;
-    }
-
-    existingRows.push(...(data ?? []));
-  }
-
-  const existingMap = new Map(
-    existingRows.map((row) => [row.row_hash, row]),
-  );
-
-  const payload = rowsWithHash.map((row) => {
-    const existing = existingMap.get(row.row_hash);
-    return {
-      brand_id: brandId,
-      date: row.report_start,
-      report_start: row.report_start,
-      report_end: row.report_end,
-      campaign_name: row.campaign_name ?? "",
-      adset_name: row.adset_name ?? "",
-      ad_name: row.ad_name ?? "",
-      account_name: row.account_name ?? null,
-      platform: row.platform ?? "meta_ads",
-      placement: row.placement ?? "all",
-      device_platform: row.device_platform ?? "all",
-      delivery: row.delivery ?? "api",
-      reach: row.reach ?? 0,
-      impressions: row.impressions,
-      clicks: row.link_clicks ?? row.clicks_all,
-      clicks_all: row.clicks_all,
-      link_clicks: row.link_clicks,
-      spend: row.spend,
-      purchases: row.purchases,
-      conversion_value: row.revenue ?? 0,
-      ctr_all: row.ctr_all ?? 0,
-      ctr_link: row.ctr_link ?? 0,
-      add_to_cart: row.add_to_cart ?? 0,
-      currency: "BRL",
-      row_hash: row.row_hash,
-      is_ignored: existing?.is_ignored ?? false,
-      ignore_reason: existing?.ignore_reason ?? null,
-      ignored_by: existing?.ignored_by ?? null,
-      ignored_at: existing?.ignored_at ?? null,
-      sanitization_status: existing?.sanitization_status ?? "PENDING",
-      sanitization_note: existing?.sanitization_note ?? null,
-      sanitized_at: existing?.sanitized_at ?? null,
-      sanitized_by: existing?.sanitized_by ?? null,
-    };
-  });
-
-  for (const chunk of chunkRows(payload)) {
-    const { error } = await supabase
-      .from("media_performance")
-      .upsert(chunk, {
-        onConflict: "brand_id,row_hash",
-      });
-
-    if (error) {
-      throw error;
-    }
-  }
-
-  let inserted = 0;
-  let updated = 0;
-  rowsWithHash.forEach((row) => {
-    if (existingMap.has(row.row_hash)) {
-      updated += 1;
-    } else {
-      inserted += 1;
-    }
-  });
-
-  return {
-    inserted,
-    updated,
-  };
 }
 
 function resolveSyncWindowDays(value?: number | null) {

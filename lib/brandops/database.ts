@@ -1,5 +1,9 @@
 import { parseUploadedCsv } from "@/lib/brandops/csv";
-import { ingestMetaRaw } from "@/lib/brandops/canonical-ingest";
+import type { MetaRowPayload } from "@/lib/brandops/canonical-ingest";
+import {
+  buildMetaPerformanceConflictKey,
+  upsertMetaPerformanceRows,
+} from "@/lib/brandops/media-performance";
 import { supabase } from "@/lib/supabase";
 import type {
   BrandExpense,
@@ -199,13 +203,21 @@ function resolveCommercialOrderValue(row: {
   return netRevenue;
 }
 
-function buildMediaMergeKey(row: Pick<MediaRow, "date" | "campaignName" | "adsetName" | "adName">) {
-  return [
-    row.date ?? "",
-    row.campaignName ?? "",
-    row.adsetName ?? "",
-    row.adName ?? "",
-  ].join("::");
+function buildMediaMergeKey(
+  row: Pick<
+    MediaRow,
+    "date" | "campaignName" | "adsetName" | "adName" | "platform" | "placement" | "devicePlatform"
+  >,
+) {
+  return buildMetaPerformanceConflictKey({
+    date: row.date,
+    campaignName: row.campaignName,
+    adsetName: row.adsetName,
+    adName: row.adName,
+    platform: row.platform,
+    placement: row.placement,
+    devicePlatform: row.devicePlatform,
+  });
 }
 
 export async function fetchUserProfile(userId: string) {
@@ -1101,7 +1113,7 @@ async function replaceMedia(
   brandId: string,
   media: MediaRow[],
 ) {
-  const rows = dedupeByKey(
+  const rows = dedupeByKey<MetaRowPayload>(
     media.map((row) => ({
       report_start: row.date,
       report_end: row.date,
@@ -1125,16 +1137,18 @@ async function replaceMedia(
       add_to_cart: row.addToCart,
     })),
     (row) =>
-      [
-        brandId,
-        row.report_start,
-        row.campaign_name,
-        row.adset_name,
-        row.ad_name,
-      ].join("::"),
+      buildMetaPerformanceConflictKey({
+        date: row.report_start,
+        campaignName: row.campaign_name,
+        adsetName: row.adset_name,
+        adName: row.ad_name,
+        platform: row.platform,
+        placement: row.placement,
+        devicePlatform: row.device_platform,
+      }),
   );
 
-  const result = await ingestMetaRaw(brandId, rows);
+  const result = await upsertMetaPerformanceRows(supabase, brandId, rows);
   return (result.inserted ?? 0) + (result.updated ?? 0);
 }
 
